@@ -1,9 +1,15 @@
 # VisualNot
 
-## Setup
+Клиентский safety-мод для Minecraft **1.21.11** и Fabric. Версия артефакта берётся из `gradle.properties`.
 
-For setup instructions, please see the [Fabric Documentation page](https://docs.fabricmc.net/develop/getting-started/creating-a-project#setting-up) related to the IDE that you are using.
+Откройте меню клавишей **Right Shift**. На телефоне в PojavLauncher кнопки меню можно нажимать касанием. Каждый модуль включается отдельно; выбранный модуль описан по-русски в верхней части окна.
+
+Доступны предупреждения о приближении другого игрока (8 блоков), опасном падении, низком здоровье, почти сломанной броне и тотеме в инвентаре, который не экипирован в левую руку.
+
+Это клиентский информационный мод: он не даёт бессмертия, не ускоряет игрока сверх разрешённой сервером скорости и не ставит блоки автоматически. В мультиплеере здоровье, скорость и действия с блоками контролируются сервером; автоматическое вмешательство в бой не реализовано.
+
+Для сборки используйте `./gradlew build`. Готовый JAR появится в `build/libs`.
 
 ## License
 
-This template is available under the CC0 license. Feel free to learn from it and incorporate it in your own projects.
+This template is available under the CC0 license.
