@@ -1,11 +1,19 @@
 package com.flexworld.visualnot.client;
 
 import com.flexworld.visualnot.VisualNot;
+import com.mojang.blaze3d.platform.InputConstants;
 import net.fabricmc.api.ClientModInitializer;
+import net.fabricmc.fabric.api.client.command.v2.ClientCommandManager;
+import net.fabricmc.fabric.api.client.command.v2.ClientCommandRegistrationCallback;
 import net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientTickEvents;
+import net.fabricmc.fabric.api.client.keybinding.v1.KeyBindingHelper;
+import net.fabricmc.fabric.api.client.screen.v1.ScreenEvents;
+import net.fabricmc.fabric.api.client.screen.v1.Screens;
+import net.minecraft.client.KeyMapping;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.GuiGraphics;
 import net.minecraft.client.gui.components.Button;
+import net.minecraft.client.gui.screens.PauseScreen;
 import net.minecraft.client.gui.screens.Screen;
 import net.minecraft.client.input.KeyEvent;
 import net.minecraft.network.chat.Component;
@@ -22,7 +30,7 @@ public class VisualNotClient implements ClientModInitializer {
 	static final org.slf4j.Logger LOGGER = VisualNot.LOGGER;
 	private static final Map<Feature, Boolean> ENABLED = new EnumMap<>(Feature.class);
 	private static final Map<Feature, Integer> LAST_ALERT = new EnumMap<>(Feature.class);
-	private static boolean rightShiftWasDown;
+	private static KeyMapping openMenuKey;
 	private static boolean leftMouseWasDown;
 	private static boolean rightMouseWasDown;
 	private static int ticks;
@@ -37,18 +45,35 @@ public class VisualNotClient implements ClientModInitializer {
 
 	@Override
 	public void onInitializeClient() {
+		openMenuKey = KeyBindingHelper.registerKeyBinding(new KeyMapping(
+				"key.visualnot.open_menu",
+				InputConstants.Type.KEYSYM,
+				GLFW.GLFW_KEY_RIGHT_SHIFT,
+				new KeyMapping.Category(VisualNot.id("visualnot"))));
 		ClientTickEvents.END_CLIENT_TICK.register(VisualNotClient::onClientTick);
+		ScreenEvents.AFTER_INIT.register((client, screen, scaledWidth, scaledHeight) -> {
+			if (screen instanceof PauseScreen) {
+				Screens.getButtons(screen).add(Button.builder(Component.literal("Visual-Not"),
+						button -> client.setScreen(new SafetyMenuScreen()))
+						.bounds((screen.width - 200) / 2, Math.max(0, screen.height - 32), 200, 24)
+						.build());
+			}
+		});
+		ClientCommandRegistrationCallback.EVENT.register((dispatcher, registryAccess) ->
+				dispatcher.register(ClientCommandManager.literal("visualnot").executes(context -> {
+					Minecraft client = Minecraft.getInstance();
+					client.execute(() -> client.setScreen(new SafetyMenuScreen()));
+					return 1;
+				})));
 		VisualNot.LOGGER.info("VisualNot safety tools initialized");
 	}
 
 	private static void onClientTick(Minecraft client) {
 		recordMouseClicks(client);
 
-		boolean rightShiftDown = GLFW.glfwGetKey(client.getWindow().handle(), GLFW.GLFW_KEY_RIGHT_SHIFT) == GLFW.GLFW_PRESS;
-		if (rightShiftDown && !rightShiftWasDown && client.player != null && client.screen == null) {
+		if (openMenuKey.consumeClick() && client.player != null && client.screen == null) {
 			client.setScreen(new SafetyMenuScreen());
 		}
-		rightShiftWasDown = rightShiftDown;
 		ticks++;
 
 		if (client.player == null || client.level == null) {
@@ -263,12 +288,12 @@ public class VisualNotClient implements ClientModInitializer {
 			}
 
 			super.render(graphics, mouseX, mouseY, delta);
-			graphics.drawCenteredString(font, "Right Shift — закрыть  •  Esc — выход", width / 2, panelBottom - 14, 0xFF9BA8BA);
+			graphics.drawCenteredString(font, "Esc — закрыть", width / 2, panelBottom - 14, 0xFF9BA8BA);
 		}
 
 		@Override
 		public boolean keyPressed(KeyEvent event) {
-			if (event.key() == GLFW.GLFW_KEY_RIGHT_SHIFT || event.key() == GLFW.GLFW_KEY_ESCAPE) {
+			if (event.key() == GLFW.GLFW_KEY_ESCAPE) {
 				onClose();
 				return true;
 			}
