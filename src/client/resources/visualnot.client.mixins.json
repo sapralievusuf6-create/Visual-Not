@@ -3,7 +3,11 @@
 	"package": "com.flexworld.visualnot.client.mixin",
 	"compatibilityLevel": "JAVA_21",
 	"client": [
-		"ExampleClientMixin"
+		"ExampleClientMixin",
+		"GuiMixin",
+		"MouseMixin",
+		"ScreenEffectRendererMixin",
+		"ItemInHandRendererMixin"
 	],
 	"injectors": {
 		"defaultRequire": 1
