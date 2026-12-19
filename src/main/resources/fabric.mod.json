@@ -3,7 +3,7 @@
 	"id": "visualnot",
 	"version": "${version}",
 	"name": "VisualNot — безопасность",
-	"description": "Клиентские предупреждения о приближении игроков, падении, здоровье, броне и тотеме.",
+	"description": "Клиентские HUD-виджеты, визуальные настройки и предупреждения для Minecraft.",
 	"authors": [
 		"FlexWorld"
 	],

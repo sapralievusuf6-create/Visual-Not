@@ -19,6 +19,7 @@ import java.util.EnumMap;
 import java.util.Map;
 
 public class VisualNotClient implements ClientModInitializer {
+	static final org.slf4j.Logger LOGGER = VisualNot.LOGGER;
 	private static final Map<Feature, Boolean> ENABLED = new EnumMap<>(Feature.class);
 	private static final Map<Feature, Integer> LAST_ALERT = new EnumMap<>(Feature.class);
 	private static boolean rightShiftWasDown;
@@ -29,6 +30,7 @@ public class VisualNotClient implements ClientModInitializer {
 			ENABLED.put(feature, true);
 			LAST_ALERT.put(feature, -1000);
 		}
+		HudConfig.load(ENABLED);
 	}
 
 	@Override
@@ -87,6 +89,15 @@ public class VisualNotClient implements ClientModInitializer {
 		return Boolean.TRUE.equals(ENABLED.get(feature));
 	}
 
+	public static boolean isFeatureEnabled(Feature feature) {
+		return isEnabled(feature);
+	}
+
+	private static void setFeatureEnabled(Feature feature, boolean enabled) {
+		ENABLED.put(feature, enabled);
+		HudConfig.save();
+	}
+
 	private static boolean alertReady(Feature feature, int cooldown) {
 		if (ticks - LAST_ALERT.get(feature) < cooldown) {
 			return false;
@@ -123,12 +134,17 @@ public class VisualNotClient implements ClientModInitializer {
 		return false;
 	}
 
-	private enum Feature {
+	public enum Feature {
 		NEARBY_PLAYER("Игрок рядом", "Предупреждает, если другой игрок приблизился ближе чем на 8 блоков."),
 		FALLING("Опасное падение", "Предупреждает при быстром падении; автоматическую установку воды мод не выполняет."),
 		HEALTH("Низкое здоровье", "Предупреждает, когда остаётся не больше трёх сердец."),
 		ARMOR("Прочность брони", "Предупреждает, если любая надетая часть брони почти сломана."),
-		TOTEM("Тотем", "Напоминает положить тотем из инвентаря в левую руку.");
+		TOTEM("Тотем", "Напоминает положить тотем из инвентаря в левую руку."),
+		INFO_HUD("Инфо-панель FPS/CPS/MS/GPS", "Показывает FPS, CPS, задержку MS и координаты с направлением."),
+		FIGHT_HUD("Анализатор боя", "Показывает имя, здоровье и дистанцию до существа под прицелом."),
+		ARMOR_HUD("Броня и расходники", "Показывает прочность брони, тотемы и золотые яблоки в инвентаре."),
+		LOW_FIRE("Маленький огонь", "Опускает экранный эффект огня, сохраняя обзор в центре экрана."),
+		SMALL_ITEMS("Маленькие предметы", "Уменьшает отображение оружия, щита, тотема и яблок в руках.");
 
 		private final String title;
 		private final String description;
@@ -141,7 +157,7 @@ public class VisualNotClient implements ClientModInitializer {
 
 	private static final class SafetyMenuScreen extends Screen {
 		private static final int PANEL_COLOR = 0xF0181C28;
-		private final Map<Feature, Button> buttons = new EnumMap<>(Feature.class);
+		private Button scaleButton;
 		private Feature selected = Feature.NEARBY_PLAYER;
 		private int panelLeft;
 		private int panelTop;
@@ -154,47 +170,80 @@ public class VisualNotClient implements ClientModInitializer {
 
 		@Override
 		protected void init() {
-			panelWidth = Math.min(420, width - 24);
+			panelWidth = Math.min(600, width - 24);
 			panelLeft = (width - panelWidth) / 2;
-			int buttonWidth = panelWidth - 28;
-			buttonHeight = Math.min(34, Math.max(24, (height - 84 - (Feature.values().length - 1) * 4) / Feature.values().length));
-			int panelHeight = 68 + Feature.values().length * buttonHeight + (Feature.values().length - 1) * 4 + 20;
+			int buttonWidth = (panelWidth - 36) / 2;
+			buttonHeight = 28;
+			int rows = (Feature.values().length + 1) / 2;
+			int panelHeight = 134 + rows * (buttonHeight + 4) + 60;
 			panelTop = Math.max(4, (height - panelHeight) / 2);
-			int buttonTop = panelTop + 68;
+			int buttonTop = panelTop + 72;
 
-			for (Feature feature : Feature.values()) {
+			Feature[] features = Feature.values();
+			for (int i = 0; i < features.length; i++) {
+				Feature feature = features[i];
+				int column = i % 2;
+				int row = i / 2;
 				Button button = Button.builder(buttonMessage(feature), pressed -> {
 					selected = feature;
-					ENABLED.put(feature, !isEnabled(feature));
+					setFeatureEnabled(feature, !isEnabled(feature));
 					pressed.setMessage(buttonMessage(feature));
-				}).bounds(panelLeft + 14, buttonTop, buttonWidth, buttonHeight).build();
-				buttons.put(feature, button);
+				}).bounds(panelLeft + 12 + column * (buttonWidth + 8),
+						buttonTop + row * (buttonHeight + 4), buttonWidth, buttonHeight).build();
 				addRenderableWidget(button);
-				buttonTop += buttonHeight + 4;
 			}
+
+			int controlsTop = buttonTop + rows * (buttonHeight + 4) + 2;
+			addRenderableWidget(Button.builder(Component.literal("−"), button -> {
+				HudConfig.setScale(HudConfig.getScale() - 0.1);
+				scaleButton.setMessage(scaleMessage());
+			}).bounds(panelLeft + 12, controlsTop, 42, 26).build());
+			scaleButton = Button.builder(scaleMessage(), button -> {
+				HudConfig.setScale(HudConfig.getScale() + 0.1);
+				button.setMessage(scaleMessage());
+			}).bounds(panelLeft + 58, controlsTop, 150, 26).build();
+			addRenderableWidget(scaleButton);
+			addRenderableWidget(Button.builder(Component.literal("+"), button -> {
+				HudConfig.setScale(HudConfig.getScale() + 0.1);
+				scaleButton.setMessage(scaleMessage());
+			}).bounds(panelLeft + 214, controlsTop, 42, 26).build());
+			addRenderableWidget(Button.builder(Component.literal("Редактировать HUD (Перетаскивание)"),
+					button -> Minecraft.getInstance().setScreen(new HudEditorScreen(this)))
+					.bounds(panelLeft + 12, controlsTop + 32, panelWidth - 24, 28).build());
 		}
 
 		private Component buttonMessage(Feature feature) {
-			return Component.literal((isEnabled(feature) ? "ВКЛ  •  " : "ВЫКЛ  •  ") + feature.title);
+			String label = switch (feature) {
+				case INFO_HUD -> "Инфо-панель";
+				case ARMOR_HUD -> "Броня и расходники";
+				case LOW_FIRE -> "Маленький огонь";
+				case SMALL_ITEMS -> "Маленькие предметы";
+				default -> feature.title;
+			};
+			return Component.literal((isEnabled(feature) ? "ВКЛ  •  " : "ВЫКЛ  •  ") + label);
+		}
+
+		private Component scaleMessage() {
+			return Component.literal(String.format(java.util.Locale.ROOT, "Масштаб HUD  %.1fx", HudConfig.getScale()));
 		}
 
 		@Override
 		public void render(GuiGraphics graphics, int mouseX, int mouseY, float delta) {
 			graphics.fill(0, 0, width, height, 0xB9000000);
-			int panelBottom = buttons.values().stream().mapToInt(Button::getY).max().orElse(panelTop) + buttonHeight + 16;
+			int panelBottom = Math.min(height - 8,
+					panelTop + 134 + ((Feature.values().length + 1) / 2) * (buttonHeight + 4) + 60);
 			graphics.fill(panelLeft, panelTop, panelLeft + panelWidth, Math.min(height - 8, panelBottom), PANEL_COLOR);
 			graphics.fill(panelLeft, panelTop, panelLeft + panelWidth, panelTop + 3, 0xFF63D6C5);
-			graphics.drawCenteredString(font, "VISUALNOT  /  БЕЗОПАСНОСТЬ", width / 2, panelTop + 14, 0xFFFFFFFF);
+			graphics.drawCenteredString(font, "VISUALNOT  /  HUD И БЕЗОПАСНОСТЬ", width / 2, panelTop + 12, 0xFFFFFFFF);
 
-			int textY = panelTop + 35;
+			int textY = panelTop + 31;
 			for (var line : font.split(Component.literal(selected.description), panelWidth - 28)) {
 				graphics.drawCenteredString(font, line, width / 2, textY, 0xFFCFD7E6);
-				textY += 11;
+				textY += 10;
 			}
 
 			super.render(graphics, mouseX, mouseY, delta);
-			graphics.drawCenteredString(font, "Right Shift — закрыть  •  Esc — выход", width / 2,
-					Math.min(height - 14, panelBottom - 16), 0xFF9BA8BA);
+			graphics.drawCenteredString(font, "Right Shift — закрыть  •  Esc — выход", width / 2, panelBottom - 14, 0xFF9BA8BA);
 		}
 
 		@Override
