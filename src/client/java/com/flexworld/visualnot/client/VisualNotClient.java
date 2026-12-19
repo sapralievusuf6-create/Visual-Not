@@ -38,7 +38,7 @@ public class VisualNotClient implements ClientModInitializer {
 	}
 
 	private static void onClientTick(Minecraft client) {
-		boolean rightShiftDown = GLFW.glfwGetKey(client.getWindow().getWindow(), GLFW.GLFW_KEY_RIGHT_SHIFT) == GLFW.GLFW_PRESS;
+		boolean rightShiftDown = GLFW.glfwGetKey(client.getWindow().handle(), GLFW.GLFW_KEY_RIGHT_SHIFT) == GLFW.GLFW_PRESS;
 		if (rightShiftDown && !rightShiftWasDown && client.player != null && client.screen == null) {
 			client.setScreen(new SafetyMenuScreen());
 		}
@@ -100,7 +100,10 @@ public class VisualNotClient implements ClientModInitializer {
 	}
 
 	private static boolean hasNearlyBrokenArmor(Player player) {
-		for (ItemStack armor : player.getArmorSlots()) {
+		for (EquipmentSlot slot : new EquipmentSlot[] {
+				EquipmentSlot.HEAD, EquipmentSlot.CHEST, EquipmentSlot.LEGS, EquipmentSlot.FEET
+		}) {
+			ItemStack armor = player.getItemBySlot(slot);
 			if (!armor.isEmpty() && armor.isDamageableItem()) {
 				int remaining = armor.getMaxDamage() - armor.getDamageValue();
 				if (remaining <= Math.max(5, armor.getMaxDamage() / 10)) {
@@ -112,7 +115,12 @@ public class VisualNotClient implements ClientModInitializer {
 	}
 
 	private static boolean hasTotemInInventory(Player player) {
-		return player.getInventory().items.stream().anyMatch(stack -> stack.is(Items.TOTEM_OF_UNDYING));
+		for (int i = 0; i < player.getInventory().getContainerSize(); i++) {
+			if (player.getInventory().getItem(i).is(Items.TOTEM_OF_UNDYING)) {
+				return true;
+			}
+		}
+		return false;
 	}
 
 	private enum Feature {
