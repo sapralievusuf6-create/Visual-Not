@@ -1,10 +1,210 @@
 package com.flexworld.visualnot.client;
 
+import com.flexworld.visualnot.VisualNot;
 import net.fabricmc.api.ClientModInitializer;
+import net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientTickEvents;
+import net.minecraft.client.Minecraft;
+import net.minecraft.client.gui.GuiGraphics;
+import net.minecraft.client.gui.components.Button;
+import net.minecraft.client.gui.screens.Screen;
+import net.minecraft.network.chat.Component;
+import net.minecraft.world.entity.EquipmentSlot;
+import net.minecraft.world.entity.player.Player;
+import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.item.Items;
+import org.lwjgl.glfw.GLFW;
+
+import java.util.EnumMap;
+import java.util.Map;
 
 public class VisualNotClient implements ClientModInitializer {
+	private static final Map<Feature, Boolean> ENABLED = new EnumMap<>(Feature.class);
+	private static final Map<Feature, Integer> LAST_ALERT = new EnumMap<>(Feature.class);
+	private static boolean rightShiftWasDown;
+	private static int ticks;
+
+	static {
+		for (Feature feature : Feature.values()) {
+			ENABLED.put(feature, true);
+			LAST_ALERT.put(feature, -1000);
+		}
+	}
+
 	@Override
 	public void onInitializeClient() {
-		// This entrypoint is suitable for setting up client-specific logic, such as rendering.
+		ClientTickEvents.END_CLIENT_TICK.register(VisualNotClient::onClientTick);
+		VisualNot.LOGGER.info("VisualNot safety tools initialized");
+	}
+
+	private static void onClientTick(Minecraft client) {
+		boolean rightShiftDown = GLFW.glfwGetKey(client.getWindow().getWindow(), GLFW.GLFW_KEY_RIGHT_SHIFT) == GLFW.GLFW_PRESS;
+		if (rightShiftDown && !rightShiftWasDown && client.player != null && client.screen == null) {
+			client.setScreen(new SafetyMenuScreen());
+		}
+		rightShiftWasDown = rightShiftDown;
+		ticks++;
+
+		if (client.player == null || client.level == null) {
+			return;
+		}
+
+		Player player = client.player;
+		if (isEnabled(Feature.NEARBY_PLAYER)) {
+			Player nearest = client.level.players().stream()
+					.filter(other -> other != player && other.distanceToSqr(player) <= 64.0)
+					.min((first, second) -> Double.compare(first.distanceToSqr(player), second.distanceToSqr(player)))
+					.orElse(null);
+			if (nearest != null && alertReady(Feature.NEARBY_PLAYER, 60)) {
+				alert(client, "Рядом игрок: " + nearest.getName().getString());
+				return;
+			}
+		}
+
+		if (isEnabled(Feature.FALLING) && player.getDeltaMovement().y < -0.5 && player.fallDistance >= 4.0F
+				&& alertReady(Feature.FALLING, 40)) {
+			alert(client, "Опасное падение! Ищите воду или безопасное место.");
+			return;
+		}
+
+		if (isEnabled(Feature.HEALTH) && player.getHealth() <= 6.0F && alertReady(Feature.HEALTH, 60)) {
+			alert(client, "Мало здоровья! Осталось меньше трёх сердец.");
+			return;
+		}
+
+		if (isEnabled(Feature.ARMOR) && hasNearlyBrokenArmor(player) && alertReady(Feature.ARMOR, 200)) {
+			alert(client, "Одна из частей брони почти сломана.");
+			return;
+		}
+
+		if (isEnabled(Feature.TOTEM) && !player.getItemBySlot(EquipmentSlot.OFFHAND).is(Items.TOTEM_OF_UNDYING)
+				&& hasTotemInInventory(player) && alertReady(Feature.TOTEM, 200)) {
+			alert(client, "Тотем в инвентаре — поместите его в левую руку.");
+		}
+	}
+
+	private static boolean isEnabled(Feature feature) {
+		return Boolean.TRUE.equals(ENABLED.get(feature));
+	}
+
+	private static boolean alertReady(Feature feature, int cooldown) {
+		if (ticks - LAST_ALERT.get(feature) < cooldown) {
+			return false;
+		}
+		LAST_ALERT.put(feature, ticks);
+		return true;
+	}
+
+	private static void alert(Minecraft client, String message) {
+		client.player.displayClientMessage(Component.literal("§e[VisualNot] §f" + message), true);
+	}
+
+	private static boolean hasNearlyBrokenArmor(Player player) {
+		for (ItemStack armor : player.getArmorSlots()) {
+			if (!armor.isEmpty() && armor.isDamageableItem()) {
+				int remaining = armor.getMaxDamage() - armor.getDamageValue();
+				if (remaining <= Math.max(5, armor.getMaxDamage() / 10)) {
+					return true;
+				}
+			}
+		}
+		return false;
+	}
+
+	private static boolean hasTotemInInventory(Player player) {
+		return player.getInventory().items.stream().anyMatch(stack -> stack.is(Items.TOTEM_OF_UNDYING));
+	}
+
+	private enum Feature {
+		NEARBY_PLAYER("Игрок рядом", "Предупреждает, если другой игрок приблизился ближе чем на 8 блоков."),
+		FALLING("Опасное падение", "Предупреждает при быстром падении; автоматическую установку воды мод не выполняет."),
+		HEALTH("Низкое здоровье", "Предупреждает, когда остаётся не больше трёх сердец."),
+		ARMOR("Прочность брони", "Предупреждает, если любая надетая часть брони почти сломана."),
+		TOTEM("Тотем", "Напоминает положить тотем из инвентаря в левую руку.");
+
+		private final String title;
+		private final String description;
+
+		Feature(String title, String description) {
+			this.title = title;
+			this.description = description;
+		}
+	}
+
+	private static final class SafetyMenuScreen extends Screen {
+		private static final int PANEL_COLOR = 0xF0181C28;
+		private final Map<Feature, Button> buttons = new EnumMap<>(Feature.class);
+		private Feature selected = Feature.NEARBY_PLAYER;
+		private int panelLeft;
+		private int panelTop;
+		private int panelWidth;
+		private int buttonHeight;
+
+		private SafetyMenuScreen() {
+			super(Component.literal("VisualNot — безопасность"));
+		}
+
+		@Override
+		protected void init() {
+			panelWidth = Math.min(420, width - 24);
+			panelLeft = (width - panelWidth) / 2;
+			int buttonWidth = panelWidth - 28;
+			buttonHeight = Math.min(34, Math.max(24, (height - 84 - (Feature.values().length - 1) * 4) / Feature.values().length));
+			int panelHeight = 68 + Feature.values().length * buttonHeight + (Feature.values().length - 1) * 4 + 20;
+			panelTop = Math.max(4, (height - panelHeight) / 2);
+			int buttonTop = panelTop + 68;
+
+			for (Feature feature : Feature.values()) {
+				Button button = Button.builder(buttonMessage(feature), pressed -> {
+					selected = feature;
+					ENABLED.put(feature, !isEnabled(feature));
+					pressed.setMessage(buttonMessage(feature));
+				}).bounds(panelLeft + 14, buttonTop, buttonWidth, buttonHeight).build();
+				buttons.put(feature, button);
+				addRenderableWidget(button);
+				buttonTop += buttonHeight + 4;
+			}
+		}
+
+		private Component buttonMessage(Feature feature) {
+			return Component.literal((isEnabled(feature) ? "ВКЛ  •  " : "ВЫКЛ  •  ") + feature.title);
+		}
+
+		@Override
+		public void render(GuiGraphics graphics, int mouseX, int mouseY, float delta) {
+			graphics.fill(0, 0, width, height, 0xB9000000);
+			int panelBottom = buttons.values().stream().mapToInt(Button::getY).max().orElse(panelTop) + buttonHeight + 16;
+			graphics.fill(panelLeft, panelTop, panelLeft + panelWidth, Math.min(height - 8, panelBottom), PANEL_COLOR);
+			graphics.fill(panelLeft, panelTop, panelLeft + panelWidth, panelTop + 3, 0xFF63D6C5);
+			graphics.drawCenteredString(font, "VISUALNOT  /  БЕЗОПАСНОСТЬ", width / 2, panelTop + 14, 0xFFFFFFFF);
+
+			int textY = panelTop + 35;
+			for (var line : font.split(Component.literal(selected.description), panelWidth - 28)) {
+				graphics.drawCenteredString(font, line, width / 2, textY, 0xFFCFD7E6);
+				textY += 11;
+			}
+
+			super.render(graphics, mouseX, mouseY, delta);
+			graphics.drawCenteredString(font, "Right Shift — закрыть  •  Esc — выход", width / 2,
+					Math.min(height - 14, panelBottom - 16), 0xFF9BA8BA);
+		}
+
+		@Override
+		public boolean keyPressed(int keyCode, int scanCode, int modifiers) {
+			if (keyCode == GLFW.GLFW_KEY_RIGHT_SHIFT || keyCode == GLFW.GLFW_KEY_ESCAPE) {
+				onClose();
+				return true;
+			}
+			return super.keyPressed(keyCode, scanCode, modifiers);
+		}
+
+		@Override
+		public void onClose() {
+			Minecraft.getInstance().setScreen(null);
+		}
+
+		@Override
+		public boolean isPauseScreen() {
+			return false;
+		}
 	}
 }
