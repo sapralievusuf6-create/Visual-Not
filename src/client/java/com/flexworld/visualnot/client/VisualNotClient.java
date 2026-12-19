@@ -23,6 +23,8 @@ public class VisualNotClient implements ClientModInitializer {
 	private static final Map<Feature, Boolean> ENABLED = new EnumMap<>(Feature.class);
 	private static final Map<Feature, Integer> LAST_ALERT = new EnumMap<>(Feature.class);
 	private static boolean rightShiftWasDown;
+	private static boolean leftMouseWasDown;
+	private static boolean rightMouseWasDown;
 	private static int ticks;
 
 	static {
@@ -40,6 +42,8 @@ public class VisualNotClient implements ClientModInitializer {
 	}
 
 	private static void onClientTick(Minecraft client) {
+		recordMouseClicks(client);
+
 		boolean rightShiftDown = GLFW.glfwGetKey(client.getWindow().handle(), GLFW.GLFW_KEY_RIGHT_SHIFT) == GLFW.GLFW_PRESS;
 		if (rightShiftDown && !rightShiftWasDown && client.player != null && client.screen == null) {
 			client.setScreen(new SafetyMenuScreen());
@@ -83,6 +87,22 @@ public class VisualNotClient implements ClientModInitializer {
 				&& hasTotemInInventory(player) && alertReady(Feature.TOTEM, 200)) {
 			alert(client, "Тотем в инвентаре — поместите его в левую руку.");
 		}
+	}
+
+	private static void recordMouseClicks(Minecraft client) {
+		long window = client.getWindow().handle();
+		boolean leftMouseDown = GLFW.glfwGetMouseButton(window, GLFW.GLFW_MOUSE_BUTTON_LEFT) == GLFW.GLFW_PRESS;
+		boolean rightMouseDown = GLFW.glfwGetMouseButton(window, GLFW.GLFW_MOUSE_BUTTON_RIGHT) == GLFW.GLFW_PRESS;
+
+		if (leftMouseDown && !leftMouseWasDown) {
+			HudRenderer.recordClick(GLFW.GLFW_MOUSE_BUTTON_LEFT);
+		}
+		if (rightMouseDown && !rightMouseWasDown) {
+			HudRenderer.recordClick(GLFW.GLFW_MOUSE_BUTTON_RIGHT);
+		}
+
+		leftMouseWasDown = leftMouseDown;
+		rightMouseWasDown = rightMouseDown;
 	}
 
 	private static boolean isEnabled(Feature feature) {

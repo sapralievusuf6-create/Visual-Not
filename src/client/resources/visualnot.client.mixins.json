@@ -2,17 +2,5 @@
 	"required": true,
 	"package": "com.flexworld.visualnot.client.mixin",
 	"compatibilityLevel": "JAVA_21",
-	"client": [
-		"ExampleClientMixin",
-		"GuiMixin",
-		"MouseMixin",
-		"ScreenEffectRendererMixin",
-		"ItemInHandRendererMixin"
-	],
-	"injectors": {
-		"defaultRequire": 1
-	},
-	"overwrites": {
-		"requireAnnotations": true
-	}
+	"client": []
 }

@@ -22,7 +22,6 @@
 		]
 	},
 	"mixins": [
-		"visualnot.mixins.json",
 		{
 			"config": "visualnot.client.mixins.json",
 			"environment": "client"
