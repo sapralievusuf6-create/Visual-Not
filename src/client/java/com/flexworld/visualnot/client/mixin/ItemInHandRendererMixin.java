@@ -5,11 +5,10 @@ import com.mojang.blaze3d.vertex.PoseStack;
 import net.minecraft.client.player.AbstractClientPlayer;
 import net.minecraft.client.renderer.MultiBufferSource;
 import net.minecraft.client.renderer.ItemInHandRenderer;
+import net.minecraft.tags.ItemTags;
 import net.minecraft.world.InteractionHand;
-import net.minecraft.world.item.AxeItem;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
-import net.minecraft.world.item.SwordItem;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.injection.At;
 import org.spongepowered.asm.mixin.injection.Inject;
@@ -46,7 +45,7 @@ public class ItemInHandRendererMixin {
 				|| stack.is(Items.CROSSBOW)
 				|| stack.is(Items.TRIDENT)
 				|| stack.is(Items.MACE)
-				|| stack.getItem() instanceof SwordItem
-				|| stack.getItem() instanceof AxeItem;
+				|| stack.is(ItemTags.SWORDS)
+				|| stack.is(ItemTags.AXES);
 	}
 }

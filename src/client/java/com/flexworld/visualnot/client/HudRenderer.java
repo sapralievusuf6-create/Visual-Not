@@ -61,9 +61,9 @@ public final class HudRenderer {
 	private static void renderWidget(GuiGraphics graphics, Minecraft client, HudConfig.Widget widget, boolean editor) {
 		HudConfig.Position position = HudConfig.getPosition(widget);
 		double scale = HudConfig.getScale();
-		graphics.pose().pushPose();
-		graphics.pose().translate(position.x, position.y, 0);
-		graphics.pose().scale((float) scale, (float) scale, 1.0F);
+		graphics.pose().pushMatrix();
+		graphics.pose().translate((float) position.x, (float) position.y);
+		graphics.pose().scale((float) scale, (float) scale);
 		graphics.fill(0, 0, widget.width, widget.height, PANEL);
 		graphics.fill(0, 0, 2, widget.height, ACCENT);
 		if (editor) {
@@ -75,7 +75,7 @@ public final class HudRenderer {
 			case FIGHT -> renderFight(graphics, client);
 			case ARMOR -> renderArmor(graphics, client);
 		}
-		graphics.pose().popPose();
+		graphics.pose().popMatrix();
 	}
 
 	private static void renderInfo(GuiGraphics graphics, Minecraft client) {

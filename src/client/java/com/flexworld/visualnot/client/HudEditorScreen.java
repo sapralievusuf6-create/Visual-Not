@@ -3,6 +3,7 @@ package com.flexworld.visualnot.client;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.GuiGraphics;
 import net.minecraft.client.gui.screens.Screen;
+import net.minecraft.client.input.MouseButtonEvent;
 import net.minecraft.network.chat.Component;
 import net.minecraft.client.input.KeyEvent;
 import org.lwjgl.glfw.GLFW;
@@ -28,43 +29,43 @@ public final class HudEditorScreen extends Screen {
 	}
 
 	@Override
-	public boolean mouseClicked(double mouseX, double mouseY, int button) {
-		if (button == GLFW.GLFW_MOUSE_BUTTON_LEFT) {
+	public boolean mouseClicked(MouseButtonEvent event, boolean doubleClick) {
+		if (event.button() == GLFW.GLFW_MOUSE_BUTTON_LEFT) {
 			double scale = HudConfig.getScale();
 			for (HudConfig.Widget widget : HudConfig.Widget.values()) {
 				HudConfig.Position position = HudConfig.getPosition(widget);
-				if (mouseX >= position.x && mouseX <= position.x + widget.width * scale
-						&& mouseY >= position.y && mouseY <= position.y + widget.height * scale) {
+				if (event.x() >= position.x && event.x() <= position.x + widget.width * scale
+						&& event.y() >= position.y && event.y() <= position.y + widget.height * scale) {
 					dragging = widget;
-					dragOffsetX = mouseX - position.x;
-					dragOffsetY = mouseY - position.y;
+					dragOffsetX = event.x() - position.x;
+					dragOffsetY = event.y() - position.y;
 					return true;
 				}
 			}
 		}
-		return super.mouseClicked(mouseX, mouseY, button);
+		return super.mouseClicked(event, doubleClick);
 	}
 
 	@Override
-	public boolean mouseDragged(double mouseX, double mouseY, int button, double dragX, double dragY) {
-		if (dragging != null && button == GLFW.GLFW_MOUSE_BUTTON_LEFT) {
+	public boolean mouseDragged(MouseButtonEvent event, double dragX, double dragY) {
+		if (dragging != null && event.button() == GLFW.GLFW_MOUSE_BUTTON_LEFT) {
 			double scale = HudConfig.getScale();
-			double x = Math.max(0, Math.min(width - dragging.width * scale, mouseX - dragOffsetX));
-			double y = Math.max(0, Math.min(height - dragging.height * scale, mouseY - dragOffsetY));
+			double x = Math.max(0, Math.min(width - dragging.width * scale, event.x() - dragOffsetX));
+			double y = Math.max(0, Math.min(height - dragging.height * scale, event.y() - dragOffsetY));
 			HudConfig.setPosition(dragging, x, y);
 			return true;
 		}
-		return super.mouseDragged(mouseX, mouseY, button, dragX, dragY);
+		return super.mouseDragged(event, dragX, dragY);
 	}
 
 	@Override
-	public boolean mouseReleased(double mouseX, double mouseY, int button) {
-		if (dragging != null && button == GLFW.GLFW_MOUSE_BUTTON_LEFT) {
+	public boolean mouseReleased(MouseButtonEvent event) {
+		if (dragging != null && event.button() == GLFW.GLFW_MOUSE_BUTTON_LEFT) {
 			dragging = null;
 			HudConfig.save();
 			return true;
 		}
-		return super.mouseReleased(mouseX, mouseY, button);
+		return super.mouseReleased(event);
 	}
 
 	@Override
